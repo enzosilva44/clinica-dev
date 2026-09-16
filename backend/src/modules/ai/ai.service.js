@@ -103,7 +103,17 @@ export async function generatePatientSummary(patientId, userId) {
     messages: [
       {
         role: "user",
-        content: `Com base no histórico abaixo, gere um resumo clínico conciso (3 a 5 frases) para ser lido rapidamente antes de uma consulta. Inclua: procedimentos realizados, datas relevantes, padrão de resposta e qualquer ponto de atenção. Seja direto e técnico.\n\n${historico}`,
+        content: `Com base no histórico abaixo, escreva um resumo clínico para ser lido rapidamente antes de uma consulta.
+
+Formato obrigatório:
+- Texto corrido em 1 ou 2 parágrafos curtos, de 3 a 5 frases no total.
+- SEM markdown: não use #, **, listas, bullets, tópicos rotulados nem títulos.
+- Não repita o nome do paciente como título nem abra com "RESUMO CLÍNICO".
+- Separe os parágrafos com uma linha em branco.
+
+Conteúdo: encadeie em narrativa o histórico de procedimentos com suas datas e doses, a evolução/padrão de resposta ao longo do tempo e, ao final, o ponto de atenção para a próxima consulta. Use conectivos (ex: "em seguida", "desde então", "por isso") para dar coesão — não liste fatos soltos. Linguagem técnica, direta, sem adjetivos desnecessários.
+
+${historico}`,
       },
     ],
   }, userId, { fn: "generatePatientSummary", patientId });

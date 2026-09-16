@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import PatientPhotos from "../../components/patient/PatientPhotos";
+import AiSummaryText from "../../components/patient/AiSummaryText";
 import { fmtDateOnly } from "../../utils/date";
 
 // UI mobile do detalhe do paciente — fiel ao protótipo Iasoclin Mobile.
@@ -54,8 +55,16 @@ export default function PatientDetailsMobile({ id, patient, patientStats, aiSumm
           </button>
         </div>
         {aiSummary && (
-          <div className="mt-3.5 bg-[#A9DEC8]/[.12] border border-[#A9DEC8]/25 rounded-[11px] px-3 py-2.5 text-[11.5px] leading-[1.55] text-[#A9DEC8]">
-            ✦ {aiSummary}
+          <div className="mt-3.5 bg-[#A9DEC8]/[.12] border border-[#A9DEC8]/25 rounded-[11px] px-3 py-2.5 text-[#A9DEC8]">
+            <div className="flex gap-1.5">
+              <span className="text-[11.5px] leading-[1.55] shrink-0">✦</span>
+              <AiSummaryText
+                className="text-[11.5px] leading-[1.55] text-[#A9DEC8]"
+                labelClassName="font-semibold text-[#C8ECDC]"
+              >
+                {aiSummary}
+              </AiSummaryText>
+            </div>
           </div>
         )}
       </div>

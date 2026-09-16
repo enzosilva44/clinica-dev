@@ -15,6 +15,7 @@ import ProcedureMapTab from "../components/procedure-map/ProcedureMapTab";
 import AnamnesisTab from "../components/anamnesis/AnamnesisTab";
 import SigningModal from "../components/documents/SigningModal";
 import PatientPhotos from "../components/patient/PatientPhotos";
+import AiSummaryText from "../components/patient/AiSummaryText";
 
 // Mesma regra da Agenda: a "Compensação" só se aplica a pagamento no cartão.
 function isCardMethod(method) {
@@ -776,9 +777,7 @@ export default function PatientDetails() {
         {loadingSummary && (
           <p className="text-sm text-white/50 animate-pulse">Analisando histórico do paciente…</p>
         )}
-        {!loadingSummary && aiSummary && (
-          <p className="text-sm text-white/75 leading-relaxed">{aiSummary}</p>
-        )}
+        {!loadingSummary && aiSummary && <AiSummaryText>{aiSummary}</AiSummaryText>}
         {!loadingSummary && !aiSummary && (
           <p className="text-sm text-white/50">Clique em "Gerar resumo" para criar um resumo com IA do histórico deste paciente.</p>
         )}
