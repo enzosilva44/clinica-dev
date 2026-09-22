@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 process.env.SUPPORT_PHONE_NUMBER_ID = "1278044038716755";
 process.env.APP_SECRET = "s";
 
-const calls = { support: 0, inbound: 0, push: 0 };
+const calls = { support: 0, inbound: 0, push: 0, attach: 0 };
 
 test.mock.module("../support/support.service.js", {
   namedExports: {
@@ -17,6 +17,7 @@ test.mock.module("../support/support.service.js", {
     notifySupportInbound: async () => { calls.push++; },
     recordOutboundSupportMessage: async () => {},
     updateOutboundStatus: async () => {},
+    attachMediaToMessage: async () => { calls.attach++; },
   },
 });
 test.mock.module("../automations/inbound.service.js", {

@@ -58,6 +58,23 @@ async function upsertContact(phone, waName) {
   });
 }
 
+// Resumo de anexo para a lista de conversas e para o push. O atendente lê isso
+// antes de abrir o ticket: "[image]" não diz nada, "📷 Foto" diz.
+// Nome do arquivo na frente quando houver — num documento é a informação útil.
+export function previewForKind(kind, media = null) {
+  if (media?.filename) return `📎 ${media.filename}`;
+  switch (kind) {
+    case "image":
+    case "sticker":  return "📷 Foto";
+    case "document": return "📄 Documento";
+    case "audio":    return "🎤 Áudio";
+    case "video":    return "🎬 Vídeo";
+    case "location": return "📍 Localização";
+    case "contacts": return "👤 Contato";
+    default:         return `[${kind || "mensagem"}]`;
+  }
+}
+
 // Ticket vivo mais recente, ou null.
 async function findOpenTicket(contactId) {
   return prisma.supportTicket.findFirst({
@@ -71,6 +88,9 @@ async function findOpenTicket(contactId) {
 // Registra uma mensagem recebida e devolve o que a central deve responder
 // automaticamente (ou null). NÃO envia nada — quem envia é o caller, para
 // manter esta função testável e livre de efeito de rede.
+//
+// `meta.media` é o anexo JÁ BAIXADO e salvo no S3 ({ url, mimeType, filename }).
+// O download fica com o caller pelo mesmo motivo do envio: rede não entra aqui.
 export async function recordInboundSupportMessage(msg, meta = {}) {
   const phone = normPhone(msg.from);
   if (!phone) return { skipped: "sem_phone" };
@@ -84,7 +104,10 @@ export async function recordInboundSupportMessage(msg, meta = {}) {
   const contact = await upsertContact(phone, meta.waName);
   if (contact.blocked) return { skipped: "bloqueado" };
 
-  const text = msg.text?.body || null;
+  const media = meta.media ?? null;
+  // A legenda da foto é texto que a pessoa digitou: vale como conteúdo da
+  // mensagem. Sem isto, mandar foto + "o boleto não abriu" perdia a frase.
+  const text = msg.text?.body || media?.caption || null;
   const buttonPayload =
     msg.button?.text ||
     msg.interactive?.button_reply?.title ||
@@ -101,7 +124,7 @@ export async function recordInboundSupportMessage(msg, meta = {}) {
   }
 
   const now = new Date();
-  const preview = (text || buttonPayload || `[${kind}]`).slice(0, 120);
+  const preview = (text || buttonPayload || previewForKind(kind, media)).slice(0, 120);
 
   await prisma.supportMessage.create({
     data: {
@@ -110,6 +133,9 @@ export async function recordInboundSupportMessage(msg, meta = {}) {
       kind,
       text,
       buttonPayload,
+      mediaUrl: media?.url ?? null,
+      mediaMimeType: media?.mimeType ?? null,
+      mediaFilename: media?.filename ?? null,
       metaMessageId: msg.id ?? null,
       authorKind: "human",
       sentAt: msg.timestamp ? new Date(Number(msg.timestamp) * 1000) : now,
@@ -128,6 +154,37 @@ export async function recordInboundSupportMessage(msg, meta = {}) {
 
   const reply = await decideAutoReply({ ticket, isNewTicket, answer: text || buttonPayload });
   return { ticketId: ticket.id, contactId: contact.id, isNewTicket, reply };
+}
+
+// Vincula o anexo já arquivado à mensagem gravada. Roda depois de
+// recordInboundSupportMessage porque a chave do S3 leva o ticketId, que só
+// existe a partir dali.
+//
+// Também refaz o lastPreview do ticket: a mensagem foi gravada quando ainda não
+// se sabia o nome do arquivo, então a lista mostraria "📷 Foto" onde poderia
+// mostrar "📎 contrato.pdf".
+export async function attachMediaToMessage(metaMessageId, ticketId, media) {
+  if (!metaMessageId || !media?.url) return null;
+
+  const message = await prisma.supportMessage.update({
+    where: { metaMessageId },
+    data: {
+      mediaUrl: media.url,
+      mediaMimeType: media.mimeType ?? null,
+      mediaFilename: media.filename ?? null,
+    },
+  });
+
+  // Só mexe no preview se a mensagem não tem texto próprio — legenda escrita
+  // pelo cliente continua sendo o melhor resumo possível da conversa.
+  if (!message.text && !message.buttonPayload) {
+    await prisma.supportTicket.update({
+      where: { id: ticketId },
+      data: { lastPreview: previewForKind(message.kind, media).slice(0, 120) },
+    }).catch(() => {});
+  }
+
+  return message;
 }
 
 // Decide a resposta automática. Só age enquanto o ticket está em triagem —
@@ -189,10 +246,12 @@ export async function notifySupportInbound(result, msg) {
 
   const quem = ticket?.contact?.waName || ticket?.contact?.phone || normPhone(msg?.from) || "desconhecido";
   const texto = msg?.text?.body
+    || msg?.image?.caption
+    || msg?.video?.caption
     || msg?.interactive?.button_reply?.title
     || msg?.interactive?.list_reply?.title
     || msg?.button?.text
-    || `[${msg?.type || "mensagem"}]`;
+    || previewForKind(msg?.type, { filename: msg?.document?.filename ?? null });
 
   const base = process.env.ADMIN_APP_URL;
 

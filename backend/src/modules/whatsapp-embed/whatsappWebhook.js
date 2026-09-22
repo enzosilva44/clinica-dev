@@ -2,12 +2,14 @@ import crypto from "crypto";
 import { prisma } from "../../config/prisma.js";
 import { processInboundMessage } from "../automations/inbound.service.js";
 import {
+  attachMediaToMessage,
   isSupportNumber,
   notifySupportInbound,
   recordInboundSupportMessage,
   recordOutboundSupportMessage,
   updateOutboundStatus as updateSupportOutboundStatus,
 } from "../support/support.service.js";
+import { extractMediaRef } from "../whatsapp/whatsapp.media.js";
 
 const VERIFY_TOKEN = process.env.META_WEBHOOK_VERIFY_TOKEN;
 const APP_SECRET = process.env.APP_SECRET;
@@ -42,6 +44,73 @@ function isValidSignature(req) {
   }
 }
 
+// Baixa o anexo da Meta para a memória, SEM salvar ainda.
+//
+// Separado do upload de propósito: a chave do S3 inclui o ticketId, que só
+// existe depois de gravar a mensagem — mas o download não pode esperar, porque
+// o id da mídia expira em ~14 dias na Meta. Então baixa primeiro, arquiva
+// depois, com o ticket já conhecido.
+//
+// NUNCA lança: anexo é acessório, a mensagem do cliente é o que importa.
+async function fetchSupportMedia(msg) {
+  const ref = extractMediaRef(msg);
+  if (!ref) return null;
+
+  try {
+    const { downloadWhatsAppMedia } = await import("../whatsapp/whatsapp.media.js");
+    const file = await downloadWhatsAppMedia(ref.mediaId, {
+      accessToken: process.env.SUPPORT_ACCESS_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN,
+      filename: ref.filename,
+      mimeType: ref.mimeType,
+    });
+    return { ...file, filename: ref.filename, caption: ref.caption };
+  } catch (e) {
+    console.error(`[support] falha ao baixar mídia ${ref.mediaId}:`, e.message);
+    // A legenda sobrevive mesmo sem o arquivo: o texto que a pessoa digitou
+    // junto da foto não tem por que se perder com o download.
+    return ref.caption ? { caption: ref.caption } : null;
+  }
+}
+
+// Arquiva no S3 sob o ticket que recebeu a mensagem. Devolve os campos de mídia
+// para o service gravar na SupportMessage.
+//
+// A chave leva o ticketId para os anexos ficarem agrupados por conversa: é o
+// que permite achar (ou apagar) tudo de um cliente sem varrer o banco à procura
+// das chaves dele — o mesmo motivo pelo qual as outras áreas põem o tenant no
+// caminho.
+async function archiveSupportMedia(file, ticketId) {
+  if (!file?.buffer) return null;
+
+  try {
+    const { extensionForMime } = await import("../whatsapp/whatsapp.media.js");
+    const { saveFile } = await import("../../providers/storage/index.js");
+    const { buildStorageKey } = await import("../../providers/storage/storageKey.js");
+
+    // clinicId "central": o dono é a central da IASO, não uma clínica —
+    // mantém o padrão de key do projeto sem inventar um tenant que não existe.
+    // patientId carrega o ticket: é o agrupador que faz sentido aqui.
+    const key = buildStorageKey({
+      type: "support",
+      clinicId: "central",
+      patientId: ticketId,
+      originalName: file.filename,
+      defaultExt: extensionForMime(file.mimeType),
+    });
+
+    await saveFile(file.buffer, key, file.mimeType);
+
+    return {
+      url: key, // chave do S3; quem serve é o proxy autenticado
+      mimeType: file.mimeType,
+      filename: file.filename,
+    };
+  } catch (e) {
+    console.error(`[support] falha ao arquivar anexo do ticket ${ticketId}:`, e.message);
+    return null;
+  }
+}
+
 // Eventos da central de suporte: grava o ticket e, se a triagem decidiu uma
 // resposta automática, envia. O envio respeita o kill switch do provider — com
 // WHATSAPP_SEND_ENABLED != true nada sai, mas o ticket é registrado igual.
@@ -50,7 +119,26 @@ async function handleSupportChange(value) {
   const waName = value.contacts?.[0]?.profile?.name ?? null;
 
   for (const msg of value.messages || []) {
-    const result = await recordInboundSupportMessage(msg, { waName });
+    // Anexo em duas etapas: baixa agora (o id da Meta expira em ~14 dias),
+    // grava a mensagem, e só então arquiva no S3 — a chave precisa do ticketId,
+    // que ainda não existe aqui. Falha em qualquer etapa não perde a mensagem:
+    // o registro do cliente vale mais que o arquivo.
+    const file = await fetchSupportMedia(msg);
+
+    const result = await recordInboundSupportMessage(msg, {
+      waName,
+      media: file?.caption ? { caption: file.caption } : null,
+    });
+
+    // Com o ticket em mãos, arquiva e completa a mensagem com a chave do S3.
+    if (file?.buffer && result?.ticketId && !result.duplicated && !result.skipped) {
+      const media = await archiveSupportMedia(file, result.ticketId);
+      if (media) {
+        await attachMediaToMessage(msg.id, result.ticketId, media).catch((e) =>
+          console.error("[support] falha ao vincular anexo à mensagem:", e.message)
+        );
+      }
+    }
     await notifySupportInbound(result, msg);
     if (!result?.reply) continue;
 

@@ -217,4 +217,43 @@ router.post("/tickets/:id/notes", async (req, res, next) => {
   }
 });
 
+// Anexo de uma mensagem. O bucket é privado e a imagem não pode virar link
+// público: esta rota entrega o arquivo pelo backend, exigindo o login do
+// atendente (authMiddleware, aplicado no topo do router) a cada acesso.
+//
+// A chave do S3 vem do BANCO, nunca da URL — o cliente manda só o id da
+// mensagem. Sem isso, trocar o parâmetro à mão viraria leitura livre do bucket.
+router.get("/messages/:id/media", async (req, res, next) => {
+  try {
+    const msg = await prisma.supportMessage.findUnique({
+      where: { id: req.params.id },
+      select: { mediaUrl: true, mediaMimeType: true, mediaFilename: true },
+    });
+    if (!msg?.mediaUrl) return res.status(404).json({ error: "Anexo não encontrado." });
+
+    const { getFile } = await import("../../providers/storage/index.js");
+    const buffer = await getFile(msg.mediaUrl);
+
+    const mime = msg.mediaMimeType || "application/octet-stream";
+    res.setHeader("Content-Type", mime);
+    res.setHeader("Content-Length", buffer.length);
+    // Cache no navegador do atendente: o anexo é imutável, então cada imagem
+    // trafega uma vez por pessoa em vez de a cada render. `private` impede
+    // qualquer proxy compartilhado de guardar conteúdo de cliente.
+    res.setHeader("Cache-Control", "private, max-age=86400, immutable");
+
+    // Imagem, áudio e vídeo tocam na página; documento baixa com o nome certo.
+    const inline = /^(image|audio|video)\//.test(mime);
+    const nome = (msg.mediaFilename || "anexo").replace(/["\\]/g, "");
+    res.setHeader(
+      "Content-Disposition",
+      `${inline ? "inline" : "attachment"}; filename="${nome}"`
+    );
+
+    return res.send(buffer);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 export default router;
