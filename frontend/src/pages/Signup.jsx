@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Check, ChevronRight, ChevronLeft, Eye, EyeOff,
@@ -101,10 +101,12 @@ function StepIndicator({ current }) {
 // ── main component ────────────────────────────────────────────────────────────
 
 export default function Signup() {
-  const { registerSession, loginWithGoogle } = useAuth();
+  const { registerSession } = useAuth();
   const navigate = useNavigate();
-  const googleRef = useRef(null);
-  const googleRenderedRef = useRef(false);
+  // Cadastro social desativado — ver bloco comentado abaixo.
+  // const { loginWithGoogle } = useAuth();
+  // const googleRef = useRef(null);
+  // const googleRenderedRef = useRef(false);
 
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -150,7 +152,7 @@ export default function Signup() {
   const [confirm,     setConfirm]     = useState("");
   const [showPass,    setShowPass]    = useState(false);
 
-  // Google button
+  /* Google button — DESATIVADO junto com o bloco de cadastro social lá embaixo.
   useEffect(() => {
     if (step !== 6) return;
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -174,6 +176,7 @@ export default function Signup() {
     s.async = true; s.defer = true; s.onload = render;
     document.body.appendChild(s);
   }, [step, loginWithGoogle]);
+  */
 
   async function lookupZip(raw) {
     const zip = raw.replace(/\D/g, "");
@@ -750,6 +753,8 @@ export default function Signup() {
                   placeholder="Repita a senha" required className={INPUT} />
               </div>
 
+              {/* Cadastro com Google — DESATIVADO: não funciona em produção.
+                  Para reativar, descomentar este bloco e o useEffect do Google acima.
               {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
                 <>
                   <div className="flex items-center gap-3 my-2">
@@ -762,6 +767,7 @@ export default function Signup() {
                   </div>
                 </>
               )}
+              */}
 
               <div className="flex gap-3 mt-2">
                 <button type="button" onClick={back}

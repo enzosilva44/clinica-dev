@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Eye, EyeOff, Shield, Sparkles, MessageSquare, Map, FileSignature, BarChart2, CalendarCheck, Package } from "lucide-react";
 import toast from "react-hot-toast";
@@ -24,9 +24,11 @@ const FEATURES = [
 ];
 
 export default function Login() {
-  const { login, loginWithGoogle } = useAuth();
-  const googleButtonRef    = useRef(null);
-  const googleRenderedRef  = useRef(false);
+  const { login } = useAuth();
+  // Login social desativado — ver bloco comentado abaixo.
+  // const { loginWithGoogle } = useAuth();
+  // const googleButtonRef    = useRef(null);
+  // const googleRenderedRef  = useRef(false);
 
   const [email,        setEmail]        = useState("");
   const [password,     setPassword]     = useState("");
@@ -55,6 +57,7 @@ export default function Login() {
     }
   }
 
+  /* Google Sign-In DESATIVADO junto com o bloco de login social lá embaixo.
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     if (!clientId || !googleButtonRef.current) return;
@@ -84,6 +87,7 @@ export default function Login() {
     script.onload = renderGoogleButton;
     document.body.appendChild(script);
   }, [loginWithGoogle]);
+  */
 
   const INPUT = "w-full border border-creme-200 bg-[#FDFCFA] rounded-xl px-4 py-3 text-sm text-gray-800 placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-verde/20 focus:border-verde transition";
 
@@ -204,6 +208,8 @@ export default function Login() {
             </button>
           </form>
 
+          {/* Login social (Google / Apple) — DESATIVADO: não funciona em produção.
+              Para reativar, descomentar este bloco e o useEffect do Google Sign-In acima.
           {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
             <>
               <div className="flex items-center gap-3 my-6">
@@ -225,6 +231,7 @@ export default function Login() {
               </div>
             </>
           )}
+          */}
 
           <p className="text-center text-sm text-gray-400 mt-6">
             Não tem conta?{" "}
