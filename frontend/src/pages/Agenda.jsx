@@ -936,6 +936,8 @@ export default function Agenda() {
           events={allEvents}
           onNewAppointment={() => openCreate()}
           onEventClick={openEdit}
+          showProfessional={features.multiProfessional}
+          statusLabels={Object.fromEntries(STATUS_OPTIONS.map((o) => [o.value, o.label]))}
         />
       ) : (
       <div className="flex gap-5 h-[calc(100vh-90px)]">

@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { Calendar, Users, DollarSign, BarChart3 } from "lucide-react";
+import { useFeatures } from "../../hooks/useFeatures";
 
 // UI mobile do Dashboard/Início — fiel ao protótipo Iasoclin Mobile.
 // Recebe os dados já carregados por Dashboard.jsx via props (sem duplicar loads).
@@ -26,6 +27,7 @@ const SHORTCUTS = [
 ];
 
 export default function DashboardMobile({ greeting, name, user, todaySchedule = [], birthdays = [], monthName }) {
+  const features = useFeatures();
   const navigate = useNavigate();
   const todayBdays = birthdays.filter((p) => p.isToday);
   const nextBdays = birthdays.filter((p) => !p.isToday);
@@ -87,7 +89,7 @@ export default function DashboardMobile({ greeting, name, user, todaySchedule = 
                 <div className="flex-1 min-w-0">
                   <div className="text-[13.5px] font-bold truncate text-[#0A3326]">{pname}</div>
                   <div className="text-[11.5px] text-[#6f7d74] truncate">
-                    {appt.procedureType || "Sem procedimento"}{appt.professional ? ` · ${appt.professional}` : ""}
+                    {appt.procedureType || "Sem procedimento"}{features.multiProfessional && appt.professional ? ` · ${appt.professional}` : ""}
                   </div>
                 </div>
                 <span className="rounded-[6px] px-2 py-[3px] text-[10px] font-bold shrink-0" style={{ background: badge.bg, color: badge.fg }}>

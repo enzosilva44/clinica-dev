@@ -37,7 +37,7 @@ function durationMin(start, end) {
   return m > 0 ? m : null;
 }
 
-export default function AgendaMobile({ events = [], onNewAppointment, onEventClick }) {
+export default function AgendaMobile({ events = [], onNewAppointment, onEventClick, showProfessional = false, statusLabels = {} }) {
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [cat, setCat] = useState("all");
 
@@ -135,7 +135,11 @@ export default function AgendaMobile({ events = [], onNewAppointment, onEventCli
               const catKey = e.extendedProps?.category || "consulta";
               const s = CAT_STYLE[catKey] || CAT_STYLE.consulta;
               const dur = durationMin(e.start, e.end);
-              const { patientName, professional, status } = e.extendedProps || {};
+              const { patientName, status: rawStatus } = e.extendedProps || {};
+              // Só mostra o profissional em clínicas multi-profissional (igual ao
+              // desktop); no plano solo todo agendamento vinha com "Dra Ana" fixo.
+              const professional = showProfessional ? e.extendedProps?.professional : null;
+              const status = rawStatus ? (statusLabels[rawStatus] || rawStatus) : null;
               return (
                 <div key={e.id} className="flex gap-3">
                   <div className="w-11 flex-shrink-0 text-right font-mono text-[11px] text-[#9aa69e] pt-3">
