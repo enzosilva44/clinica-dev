@@ -7,6 +7,7 @@ import { checkQuota, consumeQuota } from "../billing/quota.service.js";
 import { apresentacaoClinica } from "./automation.service.js";
 import { getFeatures } from "../../config/features.js";
 import { dataBR, horaBR } from "../../lib/datasBR.js";
+import { contaPodeAgir } from "../billing/access.js";
 
 // Pedido de remarcação/cancelamento. Além das raízes explícitas (remarcar,
 // reagendar), cobre as formas indiretas que o paciente usa na prática — "não
@@ -135,8 +136,16 @@ export async function processInboundMessage(msg) {
     return;
   }
 
+  // Conta bloqueada/suspensa: guarda a resposta (o dado é da clínica), mas não
+  // mexe na agenda nem avisa a dona — a conta está inerte até regularizar.
+  const dona = await prisma.user.findUnique({
+    where: { id: owner.userId },
+    select: { subscriptionStatus: true, overdueSince: true },
+  });
+  const podeAgir = contaPodeAgir(dona);
+
   const intent = classifyReply({ buttonPayload, text });
-  const acted = await actOnAppointment(owner.userId, owner.patientId, intent);
+  const acted = podeAgir ? await actOnAppointment(owner.userId, owner.patientId, intent) : null;
 
   // Registra a resposta (fonte garantida p/ o histórico).
   await prisma.whatsappInbound.create({
@@ -153,6 +162,8 @@ export async function processInboundMessage(msg) {
       handled: acted?.handled || null,
     },
   });
+
+  if (!podeAgir) return;
 
   // Avisa o dono no WhatsApp dele (best-effort).
   const user = await prisma.user.findUnique({

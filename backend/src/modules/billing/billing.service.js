@@ -691,6 +691,19 @@ async function reconcileSubscription(type, subscriptionId, payment) {
   const status = map[type];
   if (!status) return; // evento sem impacto no acesso
 
+  // Conta suspensa (assinatura cancelada por inadimplência): só um pagamento
+  // reabre. Excluir a assinatura no Asaas dispara PAYMENT_DELETED de cada
+  // cobrança em aberto — sem esta trava, isso gravaria "canceled", que
+  // accessState trata como acesso liberado, e destravaria a conta.
+  const atual = await prisma.user.findFirst({
+    where: { asaasSubscriptionId: subscriptionId },
+    select: { id: true, name: true, email: true, clinicName: true, subscriptionStatus: true, overdueSince: true },
+  });
+  if (atual?.subscriptionStatus === "suspended" && status !== "active") {
+    console.log(`[webhook] assinatura ${subscriptionId} suspensa — ${type} ignorado.`);
+    return;
+  }
+
   const data = { subscriptionStatus: status };
   // Quem contratou direto (pending_payment) está esperando ESTE evento para
   // receber o acesso — precisamos saber disso antes do update sobrescrever.
@@ -706,11 +719,7 @@ async function reconcileSubscription(type, subscriptionId, payment) {
     liberouContratacaoDireta = antes?.subscriptionStatus === "pending_payment";
   } else if (status === "past_due") {
     // Marca o início do atraso só uma vez (a carência de 10 dias conta daqui).
-    const u = await prisma.user.findFirst({
-      where: { asaasSubscriptionId: subscriptionId },
-      select: { overdueSince: true },
-    });
-    if (u && !u.overdueSince) data.overdueSince = new Date();
+    if (atual && !atual.overdueSince) data.overdueSince = new Date();
   }
 
   const res = await prisma.user.updateMany({
@@ -724,6 +733,18 @@ async function reconcileSubscription(type, subscriptionId, payment) {
     return;
   }
   console.log(`[webhook] assinatura ${subscriptionId} → status=${status} (${res.count} clínica[s]).`);
+
+  // Mensalidade venceu (cada cobrança vencida avisa, não só a primeira).
+  if (type === "PAYMENT_OVERDUE" && atual) {
+    const { alertarInterno, nomeCliente } = await import("./alertaInterno.service.js");
+    const { GRACE_DAYS, DIAS_ATE_CANCELAR } = await import("./access.js");
+    const valor = Number(payment?.value ?? 0).toFixed(2).replace(".", ",");
+    await alertarInterno({
+      titulo: "Mensalidade vencida",
+      cliente: nomeCliente(atual),
+      detalhe: `R$ ${valor} venceu em ${payment?.dueDate ?? "?"}. Acesso bloqueia ${GRACE_DAYS} dias após o 1º atraso; a assinatura é cancelada automaticamente aos ${DIAS_ATE_CANCELAR} dias.`,
+    });
+  }
 
   // Contratação direta: o pagamento acabou de liberar o acesso. O e-mail de
   // boas-vindas não foi enviado na contratação justamente para sair agora.

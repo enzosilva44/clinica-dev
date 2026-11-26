@@ -3,6 +3,7 @@ import { sendWhatsAppMessage, sendWhatsAppTemplate } from "../whatsapp/whatsapp.
 import { checkQuota, consumeQuota } from "../billing/quota.service.js";
 import { getFeatures } from "../../config/features.js";
 import { dataBR, horaBR } from "../../lib/datasBR.js";
+import { contaPodeAgir } from "../billing/access.js";
 
 // Categorias de agendamento que representam atendimento ao paciente e, por
 // isso, geram mensagem. "lembrete" e "compromisso" são anotações internas da
@@ -180,8 +181,18 @@ async function logAndSend({ userId, patientId, patientName, phone, type, message
       whatsappPhoneNumberId: true, whatsappAccessToken: true,
       name: true, nickname: true, clinicName: true, gender: true,
       plan: true, featureOverrides: true, role: true,
+      subscriptionStatus: true, overdueSince: true,
     },
   });
+
+  // Conta bloqueada por inadimplência ou suspensa: nada sai em nome dela —
+  // nem lembrete de agendamento futuro, nem aniversário, nem boas-vindas.
+  if (!contaPodeAgir(user)) {
+    await prisma.automationLog.create({
+      data: { userId, patientId, patientName, phone, type, message, scheduledFor, templateId, status: "skipped", error: "account_blocked" },
+    });
+    return;
+  }
 
   // Feature "whatsapp" desligada no admin = nenhuma mensagem sai, ponto.
   // A checagem vive AQUI porque requireFeature() protege só as rotas HTTP: os

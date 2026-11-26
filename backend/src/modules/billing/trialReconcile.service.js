@@ -13,6 +13,7 @@
 
 import { prisma } from "../../config/prisma.js";
 import { asaas } from "./billing.service.js";
+import { alertarInterno } from "./alertaInterno.service.js";
 
 function iasoKey() {
   const key = process.env.ASAAS_API_KEY;
@@ -74,25 +75,16 @@ async function analisar(user, key) {
   return null; // trial vencido mas cobrança existe e faz sentido
 }
 
-// Notifica todos os ADMINs. Não lança: alerta que falha não pode derrubar o job.
+// Avisa no WhatsApp do responsável e no painel dos ADMINs, um alerta por
+// clínica. Não lança: alerta que falha não pode derrubar o job.
 async function alertarAdmins(achados) {
-  if (!achados.length) return;
-
-  const linhas = achados.map(
-    (a) => `• ${a.clinica} (${a.email}): ${a.problema}${a.detalhe ? ` [${a.detalhe}]` : ""}`
-  );
-  const content =
-    `Trial vencido sem cobrança — ${achados.length} clínica(s) exigem atenção:\n` +
-    linhas.join("\n");
-
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN" }, select: { id: true } });
-  await Promise.all(
-    admins.map((a) =>
-      prisma.adminNotification
-        .create({ data: { userId: a.id, content, author: "Sistema (reconciliação)" } })
-        .catch((e) => console.error("[trialReconcile] alerta:", e.message))
-    )
-  );
+  for (const a of achados) {
+    await alertarInterno({
+      titulo: "Teste vencido sem cobrança",
+      cliente: `${a.clinica} (${a.email})`,
+      detalhe: `${a.problema}${a.detalhe ? ` [${a.detalhe}]` : ""}. A clínica usa o sistema de graça até alguém agir.`,
+    });
+  }
 }
 
 // Varre as clínicas com trial vencido e reporta divergências com o Asaas.

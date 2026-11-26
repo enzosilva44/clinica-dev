@@ -256,6 +256,32 @@ const TEMPLATES = [
       },
     ],
   },
+  {
+    // Alerta INTERNO da IASO para o responsável (não vai para clínica nem
+    // paciente): mensalidade vencida, conta bloqueada, assinatura cancelada,
+    // teste sem cobrança. {{1}} evento, {{2}} cliente, {{3}} detalhe.
+    // Usado por src/modules/billing/alertaInterno.service.js.
+    name: "alerta_interno_iaso",
+    category: "UTILITY",
+    language: "pt_BR",
+    components: [
+      {
+        type: "BODY",
+        text:
+          "🔔 Alerta do sistema Iaso: {{1}}\n\n" +
+          "Cliente: {{2}}\n\n" +
+          "Detalhes: {{3}}\n\n" +
+          "Mensagem automática do controle de assinaturas.",
+        example: {
+          body_text: [[
+            "Mensalidade vencida",
+            "Clínica Exemplo (contato@exemplo.com)",
+            "R$ 89,10 venceu em 15/10/2026. Acesso bloqueia em 10 dias.",
+          ]],
+        },
+      },
+    ],
+  },
 ];
 
 async function createTemplate(tpl) {
