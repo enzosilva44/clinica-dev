@@ -109,6 +109,19 @@ export async function cancelSubscription(user) {
   }
 }
 
+// Operações (para $transaction) que limpam o Faturamento da IASO quando uma
+// conta é excluída: apaga as mensalidades pendentes e encerra a recorrência
+// das que restarem (pagas ficam como histórico).
+export function faturamentoDaContaExcluida(userId) {
+  return [
+    prisma.adminFinancialEntry.deleteMany({ where: { clinicId: userId, type: "receita", status: "pendente" } }),
+    prisma.adminFinancialEntry.updateMany({
+      where: { clinicId: userId, recorrente: true },
+      data: { recorrenciaFim: new Date() },
+    }),
+  ];
+}
+
 // Registra a mensalidade no Financeiro do Admin (aba Faturamento) como
 // lançamento recorrente aprovado.
 async function registerFinancialEntry(user, plan, price) {

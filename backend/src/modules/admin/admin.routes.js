@@ -4,7 +4,7 @@ import { authMiddleware } from "../../middlewares/auth.middleware.js";
 import { prisma } from "../../config/prisma.js";
 import { isBillingExempt, PLAN_ARR, PLAN_MRR } from "../../config/plans.js";
 import { getMetrics, getCost, getBackups, INFRA_IDS } from "../../providers/infra/aws.infra.js";
-import { cancelSubscription } from "../billing/contract.service.js";
+import { cancelSubscription, faturamentoDaContaExcluida } from "../billing/contract.service.js";
 
 const router = Router();
 router.use(authMiddleware);
@@ -171,6 +171,10 @@ router.delete("/clinics/:id", async (req, res) => {
       prisma.product.deleteMany({ where: { userId } }),
       prisma.cardFee.deleteMany({ where: { userId } }),
       prisma.patient.deleteMany({ where: { userId } }),
+      // Faturamento da IASO: mensalidades ainda pendentes da clínica nunca vão
+      // entrar — apaga. As pagas ficam (histórico de receita), mas param de
+      // recorrer. Sem isso sobravam pendências órfãs gerando cópia todo mês.
+      ...faturamentoDaContaExcluida(userId),
       prisma.user.delete({ where: { id: userId } }),
     ]);
 
@@ -877,6 +881,10 @@ async function processRecurrence() {
   const templates = await prisma.adminFinancialEntry.findMany({
     where: {
       recorrente: true,
+      // Mensalidade rejeitada (conta suspensa/cancelada) não gera mais cópia.
+      // Sem isso, rejeitar o lançamento só escondia o original e a recorrência
+      // continuava criando uma pendência nova por mês.
+      status: { not: "rejeitado" },
       OR: [
         { recorrenciaFim: null },
         { recorrenciaFim: { gte: now } },

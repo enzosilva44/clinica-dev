@@ -1,5 +1,5 @@
 import { prisma } from "../../config/prisma.js";
-import { cancelSubscription } from "../billing/contract.service.js";
+import { cancelSubscription, faturamentoDaContaExcluida } from "../billing/contract.service.js";
 
 // Remove contas demo temporárias já expiradas (demoExpiresAt < agora).
 // As relações User → * NÃO têm onDelete: Cascade no schema, então apagamos
@@ -43,6 +43,7 @@ export async function cleanupExpiredDemos() {
         prisma.patient.deleteMany({ where: { userId } }),
         prisma.procedure.deleteMany({ where: { userId } }),
         prisma.documentFolder.deleteMany({ where: { userId } }),
+        ...faturamentoDaContaExcluida(userId),
         prisma.user.delete({ where: { id: userId } }),
       ]);
       removed++;
